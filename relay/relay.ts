@@ -5,13 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket } from 'ws';
 
 const ROOM_PATH = /^\/relay\/([a-z0-9]{4,12})$/;
+const SEAT_PARAM = /^[01]$/;
+const TAB_PARAM = /^[a-z0-9]{4,16}$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_ROOMS = 500;
 const MAX_PAYLOAD = 64 * 1024;
 const SWEEP_MS = 25_000;
 
 /** Why the relay closed a socket; the game shows a message for each. */
-export const CLOSE = { full: 4001, expired: 4002, busy: 4003 } as const;
+export const CLOSE = { full: 4001, expired: 4002, busy: 4003, replaced: 4004 } as const;
 
 export type RelayOptions = {
   /** Allowed `Origin` headers; `*` allows any. */
@@ -21,8 +23,14 @@ export type RelayOptions = {
   version?: string;
 };
 
-/** Seat 0 is the host, seat 1 the guest. Rooms live in memory only. */
-type Room = { createdAt: number; seats: [WebSocket | null, WebSocket | null] };
+/** Seat 0 is the host, seat 1 the guest; `tabs` says which browser tab sits where. */
+type Room = {
+  createdAt: number;
+  seats: [WebSocket | null, WebSocket | null];
+  tabs: [string, string];
+};
+/** A seat a client asks for, and the tab id that lets it take its own seat back. */
+type Claim = { seat: number; tab: string } | null;
 
 export function createRelay(options: RelayOptions) {
   const { origins, maxAgeMs = DAY_MS, now = Date.now, version = '' } = options;
@@ -52,16 +60,26 @@ export function createRelay(options: RelayOptions) {
     if (old && now() - old.createdAt < maxAgeMs) return old;
     if (old) closeRoom(id, old);
     if (rooms.size >= MAX_ROOMS) return null;
-    const room: Room = { createdAt: now(), seats: [null, null] };
+    const room: Room = { createdAt: now(), seats: [null, null], tabs: ['', ''] };
     rooms.set(id, room);
     return room;
   }
 
-  function join(ws: WebSocket, id: string) {
+  /** The claimed seat if free, or held by the same tab (a stale socket); else none. */
+  function seatFor(room: Room, claim: Claim) {
+    if (!claim) return room.seats.indexOf(null);
+    const held = room.seats[claim.seat];
+    if (held && (!claim.tab || room.tabs[claim.seat] !== claim.tab)) return -1;
+    held?.close(CLOSE.replaced, 'seat taken over');
+    room.tabs[claim.seat] = claim.tab;
+    return claim.seat;
+  }
+
+  function join(ws: WebSocket, id: string, claim: Claim) {
     ws.on('error', () => ws.terminate());
     const room = openRoom(id);
     if (!room) return ws.close(CLOSE.busy, 'relay busy');
-    const seat = room.seats.indexOf(null);
+    const seat = seatFor(room, claim);
     if (seat < 0) return ws.close(CLOSE.full, 'room full');
     room.seats[seat] = ws;
     alive.add(ws);
@@ -108,11 +126,17 @@ export function createRelay(options: RelayOptions) {
     socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
 
   server.on('upgrade', (req, socket, head) => {
-    const id = ROOM_PATH.exec(req.url ?? '')?.[1];
+    const url = new URL(req.url ?? '/', 'http://relay');
+    const id = ROOM_PATH.exec(url.pathname)?.[1];
+    const seat = url.searchParams.get('seat') ?? '';
+    const tab = url.searchParams.get('tab') ?? '';
+    const claim = SEAT_PARAM.test(seat)
+      ? { seat: Number(seat), tab: TAB_PARAM.test(tab) ? tab : '' }
+      : null;
     const origin = req.headers.origin ?? '';
     if (!id) return refuse(socket, '404 Not Found');
     if (!origins.includes('*') && !origins.includes(origin)) return refuse(socket, '403 Forbidden');
-    wss.handleUpgrade(req, socket, head, (ws) => join(ws, id));
+    wss.handleUpgrade(req, socket, head, (ws) => join(ws, id, claim));
   });
 
   const timer = setInterval(sweep, SWEEP_MS);
