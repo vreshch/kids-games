@@ -1,6 +1,10 @@
 {
   "name": "kids-games",
   "version": "0.1.0",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
   "private": true,
   "scripts": {
     "dev": "next dev",
