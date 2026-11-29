@@ -4,18 +4,19 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { trackEvent } from '@/lib/analytics';
 import { speakHint } from '@/lib/speak';
-import { playSuper, unlockWiggleAudio } from '@/lib/wiggle-audio';
-import { activateSuper, superState } from '@/lib/wiggle-rules';
+import { unlockWiggleAudio } from '@/lib/wiggle-audio';
+import { activateSuper } from '@/lib/wiggle-rules';
 import { loadSkin, saveSkin } from '@/lib/wiggle-skins';
-import { removePlayer, spawnPlayer, type World } from '@/lib/wiggle-world';
+import { spawnPlayer, type World } from '@/lib/wiggle-world';
 
 import { inviteInUrl, pickRoom } from '../duo/room';
 import { roomLink } from '../duo/share-link';
-import { readHud, spawnFriend, steer, stepLocal, type Hud } from './arena-step';
+import { dropFriend, readHud, spawnFriend, steer, stepLocal, type Hud } from './arena-step';
 import { isTouch, noSubscribe } from './browser-store';
 import { freshWorld, useArena, type ArenaInput } from './use-arena';
 import { useDuo } from './use-duo';
 import { useFeedback } from './use-feedback';
+import { useHudActions } from './use-hud-actions';
 import { useKeyboard } from './use-keyboard';
 import { useStateRef } from './use-state-ref';
 
@@ -57,7 +58,7 @@ export function useWiggleGame() {
         return;
       }
       if (now === 'host' && worldRef.current) {
-        removePlayer(worldRef.current, 1);
+        dropFriend(worldRef.current);
         speakHint('Your friend left', 0);
       }
       if (now === 'guest') {
@@ -72,6 +73,9 @@ export function useWiggleGame() {
     },
     onSuper: () => {
       if (worldRef.current) activateSuper(worldRef.current, 1);
+    },
+    onWedding: (outfit) => {
+      if (modeRef.current === 'host') actions.wed(1, outfit);
     },
   });
 
@@ -138,7 +142,7 @@ export function useWiggleGame() {
     duo.leave();
     history.replaceState(null, '', location.pathname);
     if (modeRef.current === 'guest') worldRef.current = freshWorld();
-    else if (worldRef.current) removePlayer(worldRef.current, 1);
+    else if (worldRef.current) dropFriend(worldRef.current);
     setMode('solo');
     spawnMine();
     trackEvent('game_start', GAME);
@@ -156,18 +160,8 @@ export function useWiggleGame() {
     spawnMine();
   };
 
-  function pressSuper() {
-    const world = worldRef.current;
-    if (!world) return;
-    if (modeRef.current === 'guest') {
-      if (!superState(world, 1).ready || !world.players[1]?.alive) return;
-      duo.askSuper();
-    } else if (!activateSuper(world, 0)) return;
-    playSuper();
-    trackEvent('super_power', GAME);
-  }
-
-  useKeyboard(inputRef, phase === 'play', pressSuper);
+  const actions = useHudActions({ worldRef, modeRef, duo, onEvent: feedback.onEvent });
+  useKeyboard(inputRef, phase === 'play', actions.pressSuper);
 
   const pickSkin = (i: number) => {
     setSkin(i);
@@ -190,7 +184,8 @@ export function useWiggleGame() {
     playSolo,
     playTogether,
     playAgain,
-    pressSuper,
+    pressSuper: actions.pressSuper,
+    pickOutfit: actions.pickOutfit,
     toMenu: () => setPhase('menu'),
   };
 }

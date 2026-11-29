@@ -1,6 +1,14 @@
 import { toNetEvent } from '@/lib/wiggle-net';
 import { superState } from '@/lib/wiggle-rules';
-import { spawnPlayer, standings, stepWorld, type Standing, type World } from '@/lib/wiggle-world';
+import { endWedding } from '@/lib/wiggle-wedding';
+import {
+  removePlayer,
+  spawnPlayer,
+  standings,
+  stepWorld,
+  type Standing,
+  type World,
+} from '@/lib/wiggle-world';
 
 import type { Steer } from './use-duo';
 
@@ -37,4 +45,10 @@ export function stepLocal(world: World, dt: number) {
 /** Host: the friend's snake appears, unless it is still alive. */
 export function spawnFriend(world: World, skin: number) {
   if (!world.players[1]?.alive) spawnPlayer(world, skin, 1);
+}
+
+/** The friend is gone: their snake leaves and the wedding outfits come off. */
+export function dropFriend(world: World) {
+  removePlayer(world, 1);
+  endWedding(world);
 }

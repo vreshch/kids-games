@@ -66,3 +66,13 @@ export function playSuper() {
 export function playOops() {
   tone('sawtooth', 380, 90, 0, 0.6, 0.08);
 }
+
+/** "Here comes the bride": four happy bells, then a sparkle. */
+export function playWedding() {
+  [392, 523.25, 523.25, 523.25].forEach((freq, i) =>
+    tone('triangle', freq, freq, [0, 0.3, 0.5, 0.62][i], i === 1 ? 0.18 : 0.3, 0.16)
+  );
+  [1046.5, 1318.5, 1568].forEach((freq, i) =>
+    tone('sine', freq, freq * 1.03, 1 + i * 0.08, 0.2, 0.06)
+  );
+}

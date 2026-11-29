@@ -1,7 +1,10 @@
 import { isSuper } from '@/lib/wiggle-rules';
 import { radiusFor, type Snake, type Vec } from '@/lib/wiggle-snake';
 import { SKINS } from '@/lib/wiggle-skins';
+import { outfitOf } from '@/lib/wiggle-wedding';
 import type { World } from '@/lib/wiggle-world';
+
+import { drawOutfit, OUTFIT_COLORS } from './draw-outfit';
 
 const TAU = Math.PI * 2;
 const BAND = 4;
@@ -24,7 +27,8 @@ export function drawSnake(
   const r = radiusFor(snake.mass);
   const last = body.length - 1;
   const glowing = isSuper(world, snake);
-  const colors = SKINS[snake.skin]?.colors ?? SKINS[0].colors;
+  const outfit = outfitOf(world, snake.seat);
+  const colors = outfit ? OUTFIT_COLORS[outfit] : (SKINS[snake.skin]?.colors ?? SKINS[0].colors);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
@@ -38,7 +42,8 @@ export function drawSnake(
     ctx.shadowBlur = 0;
   }
   ctx.lineWidth = r * 2 + 4;
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
+  // a black suit needs a light rim to stand out on the dark floor
+  ctx.strokeStyle = outfit === 'groom' ? 'rgba(255, 255, 255, 0.45)' : 'rgba(0, 0, 0, 0.35)';
   ctx.stroke();
 
   // tail first, so each bead's round cap overlaps the one behind it
@@ -55,7 +60,8 @@ export function drawSnake(
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
   ctx.stroke();
 
-  drawFace(ctx, snake, r);
+  drawFace(ctx, snake, r, outfit === 'bride');
+  if (outfit) drawOutfit(ctx, snake, r, outfit);
   if (!labelled) return;
   // the friend gets a picture instead of a name, big enough to spot from far away
   const friend = snake.seat !== null;
@@ -72,7 +78,8 @@ export function dot(ctx: CanvasRenderingContext2D, x: number, y: number, r: numb
   ctx.fill();
 }
 
-function drawFace(ctx: CanvasRenderingContext2D, snake: Snake, r: number) {
+/** `rimmed`: a soft ring keeps white eyes visible on a white head. */
+function drawFace(ctx: CanvasRenderingContext2D, snake: Snake, r: number, rimmed = false) {
   const head = snake.body[0];
   const a = snake.angle;
   for (const side of [-1, 1]) {
@@ -83,6 +90,7 @@ function drawFace(ctx: CanvasRenderingContext2D, snake: Snake, r: number) {
     const cheek = at(1.7, r * 0.62);
     dot(ctx, cheek.x, cheek.y, r * 0.2, 'rgba(251, 113, 133, 0.6)');
     const eye = at(0.75, r * 0.55);
+    if (rimmed) dot(ctx, eye.x, eye.y, r * 0.5, 'rgba(100, 116, 139, 0.6)');
     dot(ctx, eye.x, eye.y, r * 0.42, '#ffffff');
     const px = eye.x + Math.cos(snake.targetAngle) * r * 0.16;
     const py = eye.y + Math.sin(snake.targetAngle) * r * 0.16;
