@@ -14,6 +14,7 @@ import {
   type ViewBox,
   type WiggleMessage,
 } from '@/lib/wiggle-net';
+import type { Outfit } from '@/lib/wiggle-wedding';
 import type { World } from '@/lib/wiggle-world';
 
 import { useRoom } from '../duo/use-room';
@@ -21,9 +22,10 @@ import { useRoom } from '../duo/use-room';
 export type Steer = { angle: number; boosting: boolean };
 type Options = {
   onRole: (seat: number, peers: number) => void;
-  /** Host only: the friend asked for a (new) snake, or pressed super. */
+  /** Host only: the friend asked for a (new) snake, pressed super, or picked a wedding outfit. */
   onSpawn: (skin: number) => void;
   onSuper: () => void;
+  onWedding: (outfit: Outfit) => void;
 };
 
 const SEND_EVERY = 0.033;
@@ -59,6 +61,7 @@ export function useDuo(options: Options) {
         n.remote = { angle: message.a, boosting: message.b };
         n.view = message.v;
       } else if (message.t === 'spawn') options.onSpawn(message.skin);
+      else if (message.t === 'wed') options.onWedding(message.outfit);
       else options.onSuper();
     },
     onDrop: () => {
@@ -122,6 +125,7 @@ export function useDuo(options: Options) {
     remoteSteer: () => net.current.remote,
     askSpawn: (skin: number) => room.send({ t: 'spawn', skin }),
     askSuper: () => room.send({ t: 'super' }),
+    askWedding: (outfit: Outfit) => room.send({ t: 'wed', outfit }),
   };
 }
 

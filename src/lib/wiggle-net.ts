@@ -1,6 +1,7 @@
 import { foodRadius, type Food } from './wiggle-food';
 import { packBody, STRIDE, unpackBody } from './wiggle-net-body';
 import { createSnake, moveSnake, radiusFor, type Snake, type Vec } from './wiggle-snake';
+import type { Outfit } from './wiggle-wedding';
 import type { World, WorldEvent } from './wiggle-world';
 
 /** Extra room around the friend's view, so a snake never pops in at the edge. */
@@ -30,7 +31,9 @@ export type WireSnake = {
 /** Who took part in a gobble or a munch: enough for the toast, the sound and the ending. */
 export type Who = Pick<Snake, 'id' | 'name' | 'seat' | 'mass'>;
 export type NetEvent =
-  { type: 'munch'; snake: Who; value: number } | { type: 'gobble'; eater: Who; victim: Who };
+  | { type: 'munch'; snake: Who; value: number }
+  | { type: 'gobble'; eater: Who; victim: Who }
+  | { type: 'wedding'; bride: number };
 
 /** What the host sends about 30 times a second, cut down to what the friend can see. */
 export type Snapshot = {
@@ -41,6 +44,8 @@ export type Snapshot = {
   superUntil: number[];
   superReadyAt: number[];
   events: NetEvent[];
+  /** the bride's seat, only while the friends are married */
+  w?: number;
 };
 
 /** The only messages the two players exchange. */
@@ -48,7 +53,8 @@ export type WiggleMessage =
   | { t: 'snap'; s: Snapshot }
   | { t: 'input'; a: number; b: boolean; v: ViewBox }
   | { t: 'super' }
-  | { t: 'spawn'; skin: number };
+  | { t: 'spawn'; skin: number }
+  | { t: 'wed'; outfit: Outfit };
 
 const who = ({ id, name, seat, mass }: Snake): Who => ({ id, name, seat, mass });
 
@@ -60,6 +66,7 @@ export function toNetEvent(event: WorldEvent): NetEvent {
 /** True when the event matters to that seat, so the host only forwards those. */
 export function concerns(event: NetEvent, seat: number) {
   if (event.type === 'munch') return event.snake.seat === seat;
+  if (event.type === 'wedding') return true;
   return event.eater.seat === seat || event.victim.seat === seat;
 }
 
@@ -104,6 +111,7 @@ export function snapshot(world: World, box: ViewBox, events: NetEvent[]): Snapsh
     superUntil: world.superUntil.map((t) => round(t, 100)),
     superReadyAt: world.superReadyAt.map((t) => round(t, 100)),
     events,
+    ...(world.wedding === undefined ? {} : { w: world.wedding }),
   };
 }
 
@@ -141,6 +149,7 @@ export function applySnapshot(world: World, snap: Snapshot): NetEvent[] {
   world.foods = readFoods(snap.foods);
   world.superUntil = snap.superUntil;
   world.superReadyAt = snap.superReadyAt;
+  world.wedding = snap.w;
   const seats = Math.max(2, world.players.length);
   for (let seat = 0; seat < seats; seat++) {
     const now = world.snakes.find((s) => s.seat === seat);
@@ -162,6 +171,6 @@ export function coast(world: World, dt: number) {
 /** Snapshots that pile up (a slow frame, a hidden tab): newest picture, old munches dropped. */
 export function mergeSnapshots(older: Snapshot | null, newer: Snapshot): Snapshot {
   if (!older) return newer;
-  const kept = older.events.filter((e) => e.type === 'gobble');
+  const kept = older.events.filter((e) => e.type !== 'munch');
   return { ...newer, events: [...kept, ...newer.events] };
 }

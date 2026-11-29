@@ -1,13 +1,12 @@
 import { BOT_NAMES, thinkBot } from './wiggle-bots';
-import { eatFood, pelletAt, randomFood, type Food } from './wiggle-food';
+import { dropBoostTrail } from './wiggle-boost';
+import { eatFood, randomFood, type Food } from './wiggle-food';
 import { isSuper, resolveContacts } from './wiggle-rules';
-import { canBoost, createSnake, moveSnake, START_MASS, type Snake, type Vec } from './wiggle-snake';
+import { createSnake, moveSnake, START_MASS, type Snake, type Vec } from './wiggle-snake';
 
 export const ARENA_RADIUS = 3000;
 export const FOOD_TARGET = 900;
 export const BOT_COUNT = 14;
-const BOOST_COST = 8;
-const DROP_EVERY = 0.12;
 const SAFE_SPAWN = 700;
 const FRIEND_NEAR = 250;
 const BODY_CLEAR = 250;
@@ -26,6 +25,8 @@ export type World = {
   superUntil: number[];
   superReadyAt: number[];
   respawnAt: number[];
+  /** The bride's seat while the two friends are married (see wiggle-wedding). */
+  wedding?: number;
   nextId: number;
   skinCount: number;
   rand: () => number;
@@ -153,19 +154,6 @@ export function stepWorld(world: World, dt: number) {
   }
   resolveContacts(world);
   refill(world);
-}
-
-function dropBoostTrail(world: World, snake: Snake, dt: number) {
-  if (!canBoost(snake)) {
-    snake.dropTimer = 0;
-    return;
-  }
-  snake.mass -= BOOST_COST * dt;
-  snake.dropTimer += dt;
-  if (snake.dropTimer < DROP_EVERY) return;
-  snake.dropTimer -= DROP_EVERY;
-  const tail = snake.body[snake.body.length - 1];
-  world.foods.push(pelletAt(world.rand, tail.x, tail.y, BOOST_COST * DROP_EVERY * 0.75));
 }
 
 function refill(world: World) {

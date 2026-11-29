@@ -195,3 +195,25 @@ body {
 .animate-spl-fall {
   animation: spl-fall 2.2s linear forwards;
 }
+
+/* wiggle snakes wedding: each heart or confetti bit flies out to its own --dx/--dy, then falls */
+@keyframes wedding-burst {
+  0% {
+    transform: translate(-50%, -50%) scale(0.3) rotate(0deg);
+    opacity: 1;
+  }
+  35% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1)
+      rotate(var(--spin));
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy) + 160px)) scale(0.9)
+      rotate(calc(var(--spin) * 2));
+    opacity: 0;
+  }
+}
+
+.animate-wedding-burst {
+  animation: wedding-burst 2.6s ease-out both;
+}

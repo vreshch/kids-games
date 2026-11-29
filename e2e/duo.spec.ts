@@ -85,6 +85,12 @@ test('wiggle snakes: a friend joins by link and each has its own snake', async (
   await expect(friend.getByText('SUPER!')).toBeHidden();
   await expect(page.getByText('SUPER!')).toBeVisible();
 
+  // The friend taps the ring and picks Bride: both screens throw the wedding party.
+  await friend.getByRole('button', { name: 'Wedding' }).click();
+  await friend.getByRole('button', { name: /Bride/ }).click();
+  for (const screen of [page, friend]) await expect(screen.getByText('💒 Wedding!')).toBeVisible();
+  await expect(page.getByText('💒 Wedding!')).toBeHidden({ timeout: 5000 });
+
   await other.close();
   await expect(page.getByText('Friend left')).toBeVisible();
 });

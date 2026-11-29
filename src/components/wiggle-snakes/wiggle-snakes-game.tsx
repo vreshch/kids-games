@@ -5,6 +5,7 @@ import type { PointerEvent } from 'react';
 import { BoostButton, LengthBadge, Leaderboard, SuperButton } from './hud';
 import { GameOverPanel, MenuPanel, NoticePanel, SharePanel } from './overlays';
 import { useWiggleGame, type WiggleGame } from './use-wiggle-game';
+import { WeddingButton, WeddingParty } from './wedding';
 
 /** The screen state the panels need; no refs, so it is safe to read while rendering. */
 type Lobby = Omit<WiggleGame, 'canvasRef' | 'inputRef'>;
@@ -71,8 +72,9 @@ function FriendNote({ game, playing }: { game: Lobby; playing: boolean }) {
 
 export function WiggleSnakesGame() {
   const { canvasRef, inputRef, ...game } = useWiggleGame();
-  const { phase, hud, toast } = game;
+  const { phase, hud, toast, mode } = game;
   const playing = phase === 'play' && !!hud?.player;
+  const together = mode !== 'solo' && game.duo.peers === 2 && !!hud?.board.some((s) => s.isFriend);
 
   /** The head sits mid-screen, so steering is just "point from the middle to the finger". */
   const steer = (e: PointerEvent<HTMLDivElement>) => {
@@ -112,6 +114,7 @@ export function WiggleSnakesGame() {
             left={hud.remaining}
             onPress={game.pressSuper}
           />
+          {together && <WeddingButton onPick={game.pickOutfit} />}
           <Leaderboard board={hud.board} />
           <LengthBadge
             length={hud.player?.length ?? 0}
@@ -133,6 +136,7 @@ export function WiggleSnakesGame() {
               {toast.text}
             </div>
           )}
+          {game.party !== null && <WeddingParty key={`party-${game.party}`} />}
         </>
       )}
 
