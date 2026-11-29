@@ -16,6 +16,7 @@ async function hostRoom(page: Page, slug: string, open = true) {
     await page.getByRole('button', { name: /Play together/ }).click({ timeout: 1000 });
     await expect(page.getByText('Waiting for your friend')).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 15_000 });
+  await expect(page.getByRole('img', { name: 'QR code to join the game' })).toBeVisible();
   const link = await page.getByLabel('Game link').inputValue();
   expect(link).toMatch(new RegExp(`/${slug}\\?room=[a-z0-9]{6}$`));
   return link;

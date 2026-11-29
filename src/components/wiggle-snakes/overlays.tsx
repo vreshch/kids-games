@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 
+import { JoinQr } from '../duo/join-qr';
 import { shareLink } from '../duo/share-link';
 import { SkinPicker } from './hud';
 
@@ -85,6 +86,7 @@ export function SharePanel({ link, onAlone }: { link: string; onAlone: () => voi
     <Overlay>
       <span className="short:text-3xl text-5xl">👫</span>
       <span className="text-2xl font-bold text-white">Send this link to your friend</span>
+      <JoinQr link={link} />
       <input
         readOnly
         aria-label="Game link"

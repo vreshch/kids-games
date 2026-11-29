@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 
 import { LEVEL_COUNT } from '@/lib/tanky-town-level';
 
+import { JoinQr } from '../duo/join-qr';
 import { shareLink } from '../duo/share-link';
 
 function Overlay({ children }: { children: ReactNode }) {
@@ -73,6 +74,7 @@ export function SharePanel({ link, onAlone }: { link: string; onAlone: () => voi
     <Overlay>
       <span className="text-4xl">👫</span>
       <span className="text-2xl font-bold text-white">Send this link to your friend</span>
+      <JoinQr link={link} />
       <input
         readOnly
         aria-label="Game link"
