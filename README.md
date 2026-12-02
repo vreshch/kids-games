@@ -77,7 +77,27 @@ player the ICE servers on join. With `TURN_URLS` (comma list, e.g.
 `turn:turn.vreshch.com:3478?transport=udp`) and `TURN_SECRET` set, it mints coturn
 `use-auth-secret` credentials for one day; without them the list is empty (same network only).
 
-Repo secrets: `SERVER_HOST`, `SSH_PRIVATE_KEY` (environment `production`).
+### TURN
+
+Two phones on different mobile networks seldom reach each other directly, so the stack runs a
+third service, `turn` ([coturn](https://github.com/coturn/coturn)), at `turn.vreshch.com`:
+
+- **Ports:** UDP 3478 (STUN and TURN) and UDP 49160-49200 (relay, about 10 calls). UDP only: no
+  TCP, no TLS. Not behind Traefik.
+- **Network:** the `host` network, so coturn binds and relays on the public IP itself (no NAT).
+  The deploy workflow reads that IP from the `turn.vreshch.com` A record.
+- **Credentials:** the repo secret `TURN_SECRET` goes, at deploy time, to
+  `/opt/kids-games/turn.env` on the server, which only `relay` and `turn` read. The relay signs
+  `<unix expiry>:<room>` with it (HMAC-SHA1, base64) and sends that to each voice player; coturn
+  checks the signature with the same secret. No user list, nothing to rotate but the secret.
+- **Checks:** the deploy fails unless `/relay/health` reports `"turn": true` and
+  `turn.vreshch.com:3478` answers a STUN request over UDP.
+- **Local test:** run coturn in Docker with the flags from `docker-compose.yml` (drop the
+  `denied-peer-ip` range of your LAN IP), then
+  `E2E_TURN_URLS='turn:<LAN IP>:3478?transport=udp' E2E_TURN_SECRET=<secret> npm run test:e2e`
+  adds `e2e/turn.spec.ts`: a call with both players forced through TURN.
+
+Repo secrets: `SERVER_HOST`, `SSH_PRIVATE_KEY` (environment `production`), `TURN_SECRET`.
 
 ## License
 

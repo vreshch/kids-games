@@ -56,10 +56,14 @@ services:
     image: ghcr.io/vreshch/kids-games:latest
     command: ['node', 'relay/relay.ts']
     restart: unless-stopped
+    # TURN_SECRET, written by the deploy workflow; the relay mints coturn passwords with it
+    env_file:
+      - turn.env
     environment:
       RELAY_HOST: 0.0.0.0
       RELAY_PORT: '3001'
       RELAY_ORIGINS: https://games.vreshch.com
+      TURN_URLS: turn:turn.vreshch.com:3478?transport=udp
     networks:
       - traefik-public
     deploy:
@@ -101,6 +105,74 @@ services:
       retries: 3
       start_period: 10s
 
+  # TURN for voice when the players are on different networks (UDP only, not behind Traefik).
+  turn:
+    image: coturn/coturn:4.19.2
+    # host network: no NAT, so coturn binds and relays on the public IP itself
+    networks:
+      - host
+    # TURN_SECRET and TURN_IP (the public IPv4), written by the deploy workflow;
+    # the image entrypoint expands the ${NAME} arguments from them
+    env_file:
+      - turn.env
+    command:
+      - --log-file=stdout
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49200
+      - --listening-ip=$${TURN_IP}
+      - --relay-ip=$${TURN_IP}
+      - --realm=games.vreshch.com
+      - --use-auth-secret
+      - --static-auth-secret=$${TURN_SECRET}
+      - --fingerprint
+      - --no-tcp
+      - --no-tls
+      - --no-tcp-relay
+      - --no-multicast-peers
+      # about 10 calls: 41 relay ports, Opus voice is ~5 KB/s
+      - --total-quota=40
+      - --user-quota=8
+      - --max-bps=16000
+      - --bps-capacity=640000
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=::1
+      - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+    deploy:
+      replicas: 1
+      update_config:
+        # host ports cannot be bound twice
+        order: stop-first
+        failure_action: rollback
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      resources:
+        limits:
+          cpus: '0.3'
+          memory: 128M
+        reservations:
+          cpus: '0.05'
+          memory: 32M
+
+    healthcheck:
+      test: ['CMD-SHELL', 'turnutils_stunclient -p 3478 "$$TURN_IP"']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
 networks:
   traefik-public:
     external: true
+  host:
+    external: true
+    name: host

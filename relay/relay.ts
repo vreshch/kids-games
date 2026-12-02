@@ -146,6 +146,7 @@ export function createRelay(options: RelayOptions) {
       commit: version.slice(0, 7),
       rooms: rooms.size,
       sockets: wss.clients.size,
+      turn: turn !== null,
     };
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ success: true, data }));
