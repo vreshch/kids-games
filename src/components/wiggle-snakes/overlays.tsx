@@ -3,6 +3,8 @@
 import { useState, type ReactNode } from 'react';
 
 import { JoinQr } from '../duo/join-qr';
+import type { Voice } from '../duo/use-voice';
+import { VoiceToggle } from '../duo/voice-controls';
 import { shareLink } from '../duo/share-link';
 import { SkinPicker } from './hud';
 
@@ -46,12 +48,13 @@ type MenuProps = {
   skin: number;
   best: number;
   invited: boolean;
+  voice: Voice;
   onSkin: (i: number) => void;
   onPlay: () => void;
   onTogether: () => void;
 };
 
-export function MenuPanel({ skin, best, invited, onSkin, onPlay, onTogether }: MenuProps) {
+export function MenuPanel({ skin, best, invited, voice, onSkin, onPlay, onTogether }: MenuProps) {
   return (
     <Overlay>
       <span className="short:text-3xl bg-gradient-to-r from-pink-300 via-amber-200 to-sky-300 bg-clip-text text-4xl font-extrabold text-transparent sm:text-5xl">
@@ -70,6 +73,7 @@ export function MenuPanel({ skin, best, invited, onSkin, onPlay, onTogether }: M
           onPlay={onTogether}
         />
       </div>
+      <VoiceToggle voice={voice} />
       <span className="short:hidden max-w-xs px-6 text-sm text-neutral-400">
         steer with your finger or mouse &middot; hold 🚀 or the mouse button to go fast &middot; tap
         ⚡ on top to gobble everyone

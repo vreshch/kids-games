@@ -1,4 +1,5 @@
 import { inviteOf, isRoomId, roomToPlay, saveSeat, tabId, type Seat } from '@/lib/duo-room';
+import { isIceMessage, isRtcMessage, type IceMessage, type RtcMessage } from '@/lib/duo-voice';
 
 const CLOSE_FULL = 4001;
 const CLOSE_EXPIRED = 4002;
@@ -7,15 +8,19 @@ const RETRY_MS = 2000;
 const CONNECT_MS = 5000;
 
 export type Drop = 'lost' | 'full' | 'expired';
-export type Room<M> = { send: (message: M) => void; close: () => void };
+export type Room<M> = { send: (message: M | RtcMessage) => void; close: () => void };
+export type Signal = IceMessage | RtcMessage;
 type Handlers<M> = {
   onSeat: (seat: number) => void;
   onPeers: (count: number) => void;
   onMessage: (message: M) => void;
+  /** Voice call setup; games never see it. */
+  onSignal: (message: Signal) => void;
   onDrop: (why: Drop) => void;
 };
 /** The relay's own messages; anything else comes from the other player. */
 type RelayMessage = { t: 'seat'; seat: number } | { t: 'peers'; count: number } | { t: 'other' };
+const VOICE_TYPES = new Set(['ice', 'rtc']);
 
 /** Same host under /relay in production; the local relay port in dev. */
 export function relayUrl(room: string) {
@@ -70,15 +75,24 @@ export function openRoom<M extends { t: string }>(
   let closed = false;
   const tab = tabId(tabStore());
 
+  // the relay sends `ice` right after `seat`; an `ice` at any other time is the friend's
+  let fresh = false;
+  const signal = (message: unknown, fromRelay: boolean) => {
+    if ((fromRelay && isIceMessage(message)) || isRtcMessage(message)) handlers.onSignal(message);
+  };
   const hear = (data: string) => {
     if (closed) return;
     const message = JSON.parse(data) as RelayMessage;
+    const fromRelay = fresh;
+    fresh = message.t === 'seat';
     if (message.t === 'seat') handlers.onSeat(message.seat);
     else if (message.t === 'peers') handlers.onPeers(message.count);
+    else if (VOICE_TYPES.has(message.t)) signal(message, fromRelay);
     else handlers.onMessage(message as unknown as M);
   };
   const dial = () => {
-    const socket = new WebSocket(`${relayUrl(id)}?seat=${seat}&tab=${tab}`);
+    // voice=1: this page knows voice messages, so the relay may send them
+    const socket = new WebSocket(`${relayUrl(id)}?seat=${seat}&tab=${tab}&voice=1`);
     const hung = setTimeout(() => socket.close(), CONNECT_MS);
     ws = socket;
     socket.onopen = () => clearTimeout(hung);

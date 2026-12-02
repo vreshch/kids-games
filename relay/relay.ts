@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -11,9 +12,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_ROOMS = 500;
 const MAX_PAYLOAD = 64 * 1024;
 const SWEEP_MS = 25_000;
+const RTC_PREFIX = '{"t":"rtc"';
 
 /** Why the relay closed a socket; the game shows a message for each. */
 export const CLOSE = { full: 4001, expired: 4002, busy: 4003, replaced: 4004 } as const;
+
+/** A coturn server with `use-auth-secret`: the relay mints its passwords. */
+export type Turn = { urls: string[]; secret: string };
 
 export type RelayOptions = {
   /** Allowed `Origin` headers; `*` allows any. */
@@ -21,7 +26,26 @@ export type RelayOptions = {
   maxAgeMs?: number;
   now?: () => number;
   version?: string;
+  turn?: Turn | null;
 };
+
+/** `TURN_URLS` (comma list) and `TURN_SECRET`; without both there is no TURN. */
+export function turnFromEnv(env: Record<string, string | undefined>): Turn | null {
+  const urls = env.TURN_URLS?.match(/[^\s,]+/g) ?? [];
+  return urls.length > 0 && env.TURN_SECRET ? { urls, secret: env.TURN_SECRET } : null;
+}
+
+/** coturn REST credentials (`<expiry>:<room>`, base64 HMAC-SHA1) and the same hosts as STUN. */
+export function iceServers(turn: Turn | null | undefined, room: string, nowMs: number) {
+  if (!turn) return [];
+  const username = `${Math.floor((nowMs + DAY_MS) / 1000)}:${room}`;
+  const credential = createHmac('sha1', turn.secret).update(username).digest('base64');
+  const stun = [...new Set(turn.urls.flatMap((url) => /^turn:([^?]+)/.exec(url)?.[1] ?? []))];
+  return [
+    ...(stun.length > 0 ? [{ urls: stun.map((host) => `stun:${host}`) }] : []),
+    { urls: turn.urls, username, credential },
+  ];
+}
 
 /** Seat 0 is the host, seat 1 the guest; `tabs` says which browser tab sits where. */
 type Room = {
@@ -33,9 +57,11 @@ type Room = {
 type Claim = { seat: number; tab: string } | null;
 
 export function createRelay(options: RelayOptions) {
-  const { origins, maxAgeMs = DAY_MS, now = Date.now, version = '' } = options;
+  const { origins, maxAgeMs = DAY_MS, now = Date.now, version = '', turn = null } = options;
   const rooms = new Map<string, Room>();
   const alive = new WeakSet<WebSocket>();
+  // pages from before voice chat would hand its messages to the game
+  const talkers = new WeakSet<WebSocket>();
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
 
   const tell = (ws: WebSocket | null, message: object) => ws?.send(JSON.stringify(message));
@@ -75,7 +101,11 @@ export function createRelay(options: RelayOptions) {
     return claim.seat;
   }
 
-  function join(ws: WebSocket, id: string, claim: Claim) {
+  function forward(to: WebSocket | null, text: string) {
+    if (to && (talkers.has(to) || !text.startsWith(RTC_PREFIX))) to.send(text);
+  }
+
+  function join(ws: WebSocket, id: string, claim: Claim, voice: boolean) {
     ws.on('error', () => ws.terminate());
     const room = openRoom(id);
     if (!room) return ws.close(CLOSE.busy, 'relay busy');
@@ -86,9 +116,13 @@ export function createRelay(options: RelayOptions) {
     ws.on('pong', () => alive.add(ws));
     ws.on('close', () => leave(id, room, seat, ws));
     ws.on('message', (data, isBinary) => {
-      if (!isBinary) room.seats[1 - seat]?.send(data.toString());
+      if (!isBinary) forward(room.seats[1 - seat], data.toString());
     });
     tell(ws, { t: 'seat', seat });
+    if (voice) {
+      talkers.add(ws);
+      tell(ws, { t: 'ice', servers: iceServers(turn, id, now()) });
+    }
     announce(room);
   }
 
@@ -136,7 +170,8 @@ export function createRelay(options: RelayOptions) {
     const origin = req.headers.origin ?? '';
     if (!id) return refuse(socket, '404 Not Found');
     if (!origins.includes('*') && !origins.includes(origin)) return refuse(socket, '403 Forbidden');
-    wss.handleUpgrade(req, socket, head, (ws) => join(ws, id, claim));
+    const voice = url.searchParams.get('voice') === '1';
+    wss.handleUpgrade(req, socket, head, (ws) => join(ws, id, claim, voice));
   });
 
   const timer = setInterval(sweep, SWEEP_MS);
@@ -153,9 +188,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.RELAY_PORT ?? 3001);
   const host = process.env.RELAY_HOST ?? '127.0.0.1';
   const origins = (process.env.RELAY_ORIGINS ?? 'https://games.vreshch.com').split(',');
-  const relay = createRelay({ origins, version: process.env.COMMIT_SHA });
+  const turn = turnFromEnv(process.env);
+  const relay = createRelay({ origins, version: process.env.COMMIT_SHA, turn });
   relay.server.listen(port, host, () =>
-    console.error(JSON.stringify({ level: 'info', msg: 'relay listening', host, port, origins }))
+    console.error(
+      JSON.stringify({ level: 'info', msg: 'relay listening', host, port, origins, turn: !!turn })
+    )
   );
   process.on('SIGTERM', () => void relay.close().then(() => process.exit(0)));
 }

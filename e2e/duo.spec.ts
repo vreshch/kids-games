@@ -1,35 +1,14 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext } from '@playwright/test';
 
+import { hostRoom, joinRoom } from './duo-steps';
 import { relaySockets, startRelay, stopRelay } from './relay-process';
+import { expectTalking, spyOf, spyOnVoice } from './voice-spy';
 
 // These tests own the relay, so one of them can restart it; they run one after another.
 test.describe.configure({ mode: 'serial' });
 
 test.beforeAll(startRelay);
 test.afterAll(stopRelay);
-
-/** The host opens the game and taps Play together; returns the link for the friend. */
-async function hostRoom(page: Page, slug: string, open = true) {
-  if (open) await page.goto(`/${slug}`);
-  // The button only answers once React has hydrated, so retry until the link shows.
-  await expect(async () => {
-    await page.getByRole('button', { name: /Play together/ }).click({ timeout: 1000 });
-    await expect(page.getByText('Waiting for your friend')).toBeVisible({ timeout: 1000 });
-  }).toPass({ timeout: 15_000 });
-  await expect(page.getByRole('img', { name: 'QR code to join the game' })).toBeVisible();
-  const link = await page.getByLabel('Game link').inputValue();
-  expect(link).toMatch(new RegExp(`/${slug}\\?room=[a-z0-9]{6}$`));
-  return link;
-}
-
-/** The friend opens the link and taps Join until `ready` shows. */
-async function joinRoom(friend: Page, link: string, ready: () => Promise<void>) {
-  await friend.goto(link);
-  await expect(async () => {
-    await friend.getByRole('button', { name: /Join your friend/ }).click({ timeout: 1000 });
-    await ready();
-  }).toPass({ timeout: 15_000 });
-}
 
 test('tanky town: a friend joins by link and both play the same game', async ({
   page,
@@ -121,14 +100,17 @@ test('tanky town: after a relay restart the host stays host and both play on', a
 }) => {
   test.setTimeout(60_000);
   const hostGate = await gate(page.context());
+  await spyOnVoice(page);
   const link = await hostRoom(page, 'tanky-town');
   const other = await browser.newContext();
   const friend = await other.newPage();
+  await spyOnVoice(friend);
   await joinRoom(friend, link, () =>
     expect(friend.getByText('Brick Garden', { exact: false })).toBeVisible({ timeout: 2000 })
   );
   await expect(friend.getByText('you 🟢')).toBeVisible();
   await expect(page.getByText('you 🟡')).toBeVisible();
+  await expectTalking(friend);
 
   const hostBack = await restartRelay(hostGate);
   await expect(friend.getByText('Your friend left', { exact: false })).toBeVisible();
@@ -142,6 +124,9 @@ test('tanky town: after a relay restart the host stays host and both play on', a
   await expect(page.getByText('you 🟡')).toBeVisible();
   await expect(friend.getByText('you 🟢')).toBeVisible();
   await expect(friend.getByText('Brick Garden', { exact: false })).toBeVisible();
+  // the voice call is set up again from scratch
+  await expectTalking(friend);
+  expect((await spyOf(page)).pcs).toBeGreaterThan(1);
   await other.close();
 });
 

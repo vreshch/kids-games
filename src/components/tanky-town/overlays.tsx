@@ -5,6 +5,8 @@ import { useState, type ReactNode } from 'react';
 import { LEVEL_COUNT } from '@/lib/tanky-town-level';
 
 import { JoinQr } from '../duo/join-qr';
+import type { Voice } from '../duo/use-voice';
+import { VoiceToggle } from '../duo/voice-controls';
 import { shareLink } from '../duo/share-link';
 
 function Overlay({ children }: { children: ReactNode }) {
@@ -42,9 +44,9 @@ function PillButton({ label, onPlay }: Action) {
   );
 }
 
-type MenuProps = { invited: boolean; onSolo: () => void; onTogether: () => void };
+type MenuProps = { invited: boolean; voice: Voice; onSolo: () => void; onTogether: () => void };
 
-export function MenuPanel({ invited, onSolo, onTogether }: MenuProps) {
+export function MenuPanel({ invited, voice, onSolo, onTogether }: MenuProps) {
   return (
     <Overlay>
       <span className="bg-gradient-to-r from-amber-300 via-rose-300 to-sky-300 bg-clip-text text-4xl font-extrabold text-transparent sm:text-5xl">
@@ -60,6 +62,7 @@ export function MenuPanel({ invited, onSolo, onTogether }: MenuProps) {
         label={invited ? '👫 Join your friend' : '👫 Play together'}
         onPlay={onTogether}
       />
+      <VoiceToggle voice={voice} />
       <span className="max-w-xs px-6 text-sm text-neutral-400">
         {LEVEL_COUNT} levels. Hold the pad to drive, tap 💥 to shoot. Keyboard: arrows and space.
       </span>
