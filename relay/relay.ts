@@ -177,7 +177,6 @@ export function createRelay(options: RelayOptions) {
 
   const timer = setInterval(sweep, SWEEP_MS);
   server.on('close', () => clearInterval(timer));
-
   const close = () => {
     for (const ws of wss.clients) ws.terminate();
     return new Promise((resolve) => server.close(resolve));

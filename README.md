@@ -61,7 +61,7 @@ behind Traefik, then fails the run unless `https://games.vreshch.com/health` and
 `/relay/health` report the deployed commit. Never deploy by hand.
 
 The stack has two services from the one image: `web` (the site) and `relay` (`relay/relay.ts`,
-`npm run relay` locally). The relay passes messages between the two players of a room at
+`npm run relay` locally), and `turn` (coturn, see [TURN](#turn)). The relay passes messages between the two players of a room at
 `wss://games.vreshch.com/relay/<room>`. Rooms live in memory only and end after one day, so a
 deploy ends the games in progress.
 
@@ -90,8 +90,11 @@ third service, `turn` ([coturn](https://github.com/coturn/coturn)), at `turn.vre
   `/opt/kids-games/turn.env` on the server, which only `relay` and `turn` read. The relay signs
   `<unix expiry>:<room>` with it (HMAC-SHA1, base64) and sends that to each voice player; coturn
   checks the signature with the same secret. No user list, nothing to rotate but the secret.
+  Keep the secret hex or alphanumeric: the coturn image entrypoint shell-expands its arguments.
 - **Checks:** the deploy fails unless `/relay/health` reports `"turn": true` and
   `turn.vreshch.com:3478` answers a STUN request over UDP.
+- **Remove:** delete the service from `docker-compose.yml`; the deploy runs with `--prune`, so the
+  next deploy stops it. Voice then works on the same network only.
 - **Local test:** run coturn in Docker with the flags from `docker-compose.yml` (drop the
   `denied-peer-ip` range of your LAN IP), then
   `E2E_TURN_URLS='turn:<LAN IP>:3478?transport=udp' E2E_TURN_SECRET=<secret> npm run test:e2e`

@@ -114,7 +114,7 @@ jobs:
             echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             sed -i "s|image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:.*|image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}|g" docker-compose.yml
             docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-            docker stack deploy -c docker-compose.yml kids-games --with-registry-auth
+            docker stack deploy -c docker-compose.yml kids-games --with-registry-auth --prune
             docker service update --force kids-games_web
             docker service update --force kids-games_relay
             docker service ps kids-games_web --no-trunc --format "table {{.Name}}\t{{.CurrentState}}\t{{.Error}}"
