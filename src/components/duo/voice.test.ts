@@ -6,14 +6,15 @@ import type { RtcMessage } from '@/lib/duo-voice';
 import { createVoice } from './voice';
 
 function setup({ deny = false } = {}) {
+  const mic = { deny };
   const peers: FakePeer[] = [];
   const sent: RtcMessage[] = [];
-  const sessions: string[] = [];
+  const sessions: boolean[] = [];
   const mics: MediaStreamTrack[] = [];
   const speaker = { srcObject: null as unknown, muted: false, plays: 0, sink: '' };
   const voice = createVoice({
     getUserMedia: async () => {
-      if (deny) throw new Error('NotAllowedError');
+      if (mic.deny) throw new Error('NotAllowedError');
       const track = fakeTrack('mic1');
       mics.push(track);
       return fakeStream(track);
@@ -35,14 +36,14 @@ function setup({ deny = false } = {}) {
         setSinkId: async (id: string) => void (speaker.sink = id),
       }) as never,
     streamOf: (track) => ({ track }) as unknown as MediaStream,
-    audioSession: (type) => sessions.push(type),
+    holdTalk: (on) => sessions.push(on),
   });
   const start = async () => {
     voice.start((m) => sent.push(m));
     voice.hear({ t: 'ice', servers: [] });
     await settle();
   };
-  return { voice, peers, sent, sessions, mics, speaker, start };
+  return { voice, peers, sent, sessions, mics, speaker, start, mic };
 }
 
 describe('duo voice', () => {
@@ -63,7 +64,7 @@ describe('duo voice', () => {
     const { voice, sessions, speaker, start } = setup();
     await start();
     expect(speaker.plays).toBe(1);
-    expect(sessions).toEqual(['play-and-record']);
+    expect(sessions).toEqual([true, true]);
     expect(voice.get()).toMatchObject({ active: true, mic: 'live', input: 'mic1' });
     expect(voice.get().inputs.map((d) => d.id)).toEqual(['mic1', 'mic2']);
     expect(voice.get().outputs.map((d) => d.id)).toEqual(['out1']);
@@ -117,10 +118,35 @@ describe('duo voice', () => {
     const { voice, sessions, sent, start } = setup({ deny: true });
     await start();
     expect(voice.get().mic).toBe('blocked');
-    expect(sessions).toEqual(['playback']);
+    expect(sessions).toEqual([true, false]);
     voice.peers(0, 2);
     await settle();
     expect(sent.map((m) => m.kind)).toEqual(['offer']);
+  });
+
+  it('a tap on the blocked microphone asks again and talks in the same call', async () => {
+    const { voice, peers, mics, sessions, start, mic } = setup({ deny: true });
+    await start();
+    voice.peers(0, 2);
+    await settle();
+    await voice.retryMic();
+    expect(voice.get().mic).toBe('blocked');
+    mic.deny = false;
+    await voice.retryMic();
+    expect(voice.get().mic).toBe('live');
+    expect(sessions.at(-1)).toBe(true);
+    expect(peers).toHaveLength(1);
+    expect(peers[0].sent.at(-1)).toBe(mics[0]);
+  });
+
+  it('a microphone that ends (a phone call) can be turned on again', async () => {
+    const { voice, mics, start } = setup();
+    await start();
+    (mics[0].onended as () => void)();
+    expect(voice.get().mic).toBe('blocked');
+    await voice.retryMic();
+    expect(voice.get().mic).toBe('live');
+    expect(mics).toHaveLength(2);
   });
 
   it('tells listeners about changes until they unsubscribe', () => {
