@@ -2,6 +2,7 @@
 
 import type { PointerEvent } from 'react';
 
+import { VoiceControls } from '../duo/voice-controls';
 import { BoostButton, LengthBadge, Leaderboard, SuperButton } from './hud';
 import { GameOverPanel, MenuPanel, NoticePanel, SharePanel } from './overlays';
 import { useWiggleGame, type WiggleGame } from './use-wiggle-game';
@@ -24,6 +25,7 @@ function Panel({ game }: { game: Lobby }) {
         skin={game.skin}
         best={game.best}
         invited={!!game.invited}
+        voice={duo.voice}
         onSkin={game.pickSkin}
         onPlay={game.playSolo}
         onTogether={game.playTogether}
@@ -140,6 +142,11 @@ export function WiggleSnakesGame() {
         </>
       )}
 
+      <VoiceControls
+        voice={game.duo.voice}
+        show={playing && mode !== 'solo'}
+        className="absolute top-3 left-3 z-10"
+      />
       <Panel game={game} />
       <FriendNote game={game} playing={playing} />
     </div>

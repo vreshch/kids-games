@@ -117,6 +117,7 @@ export function useDuo(options: Options) {
     seat: room.seat,
     peers: room.peers,
     roomId: room.roomId,
+    voice: room.voice,
     join,
     leave,
     hostFrame,

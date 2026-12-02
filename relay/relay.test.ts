@@ -1,48 +1,9 @@
-import type { AddressInfo } from 'node:net';
-
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSocket } from 'ws';
 
-import { CLOSE, createRelay, type RelayOptions } from './relay';
+import { CLOSE } from './relay';
+import { connect, kit, start, stop } from './relay-harness';
 
-type Relay = ReturnType<typeof createRelay>;
-type Message = { t: string; seat?: number; count?: number; n?: number };
-const ORIGIN = 'https://games.example';
-let relay: Relay | null = null;
-let port = 0;
-
-async function start(options: Partial<RelayOptions> = {}) {
-  relay = createRelay({ origins: [ORIGIN], version: 'abcdef1234', ...options });
-  await new Promise<void>((resolve) => relay!.server.listen(0, '127.0.0.1', resolve));
-  port = (relay.server.address() as AddressInfo).port;
-}
-
-/** A client that queues what it hears, so tests can await the next message or the close. */
-function connect(path = '/relay/room1', origin = ORIGIN) {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}${path}`, { origin });
-  const inbox: Message[] = [];
-  const waiting: ((message: Message) => void)[] = [];
-  ws.on('message', (data) => {
-    const message = JSON.parse(data.toString()) as Message;
-    const next = waiting.shift();
-    if (next) next(message);
-    else inbox.push(message);
-  });
-  const closed = new Promise<number>((resolve) => {
-    ws.on('close', (code) => resolve(code));
-    ws.on('error', () => resolve(-1));
-  });
-  const next = () =>
-    inbox.length > 0
-      ? Promise.resolve(inbox.shift()!)
-      : new Promise<Message>((resolve) => waiting.push(resolve));
-  return { ws, next, closed };
-}
-
-afterEach(async () => {
-  await relay?.close();
-  relay = null;
-});
+afterEach(stop);
 
 describe('relay', () => {
   it('seats the host first, the guest second, and tells both how many are in', async () => {
@@ -149,9 +110,9 @@ describe('relay', () => {
     const host = connect();
     await host.next();
     clock = 999;
-    relay!.sweep();
+    kit.relay!.sweep();
     clock = 1000;
-    relay!.sweep();
+    kit.relay!.sweep();
     expect(await host.closed).toBe(CLOSE.expired);
     expect(await connect().next()).toEqual({ t: 'seat', seat: 0 });
   });
@@ -173,8 +134,8 @@ describe('relay', () => {
     await host.next();
     host.ws.pong = () => undefined;
     host.ws.removeAllListeners('ping');
-    relay!.sweep();
-    relay!.sweep();
+    kit.relay!.sweep();
+    kit.relay!.sweep();
     expect(await host.closed).not.toBe(1000);
   });
 
@@ -182,10 +143,10 @@ describe('relay', () => {
     await start();
     const host = connect();
     await host.next();
-    const res = await fetch(`http://127.0.0.1:${port}/relay/health`);
+    const res = await fetch(`http://127.0.0.1:${kit.port}/relay/health`);
     const body = (await res.json()) as { data: Record<string, unknown> };
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(body.data).toMatchObject({ status: 'ok', version: 'abcdef1234', rooms: 1, sockets: 1 });
-    expect((await fetch(`http://127.0.0.1:${port}/nope`)).status).toBe(404);
+    expect((await fetch(`http://127.0.0.1:${kit.port}/nope`)).status).toBe(404);
   });
 });

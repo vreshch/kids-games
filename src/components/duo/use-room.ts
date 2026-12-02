@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Seat } from '@/lib/duo-room';
 
 import { openRoom, rememberSeat, type Drop, type Room } from './room';
+import { useVoice } from './use-voice';
 
 export type DuoStatus = 'off' | 'connecting' | 'open' | Drop;
 type Handlers<M> = {
@@ -22,6 +23,7 @@ export function useRoom<M extends { t: string }>(handlers: Handlers<M>) {
   const [roomId, setRoomId] = useState<string | null>(null);
   const handlersRef = useRef(handlers);
   const live = useRef({ room: null as Room<M> | null, seat: -1, peers: 0 });
+  const voice = useVoice();
 
   useEffect(() => {
     handlersRef.current = handlers;
@@ -29,6 +31,7 @@ export function useRoom<M extends { t: string }>(handlers: Handlers<M>) {
   useEffect(() => () => live.current.room?.close(), []);
 
   const leave = () => {
+    voice.stop();
     live.current.room?.close();
     live.current = { room: null, seat: -1, peers: 0 };
     setStatus('off');
@@ -37,10 +40,11 @@ export function useRoom<M extends { t: string }>(handlers: Handlers<M>) {
     setRoomId(null);
   };
 
-  /** Sits in `claim` (0 hosts, 1 joins) and keeps that seat through reconnects. */
+  /** Sits in `claim` (0 hosts, 1 joins) and keeps that seat through reconnects. Call it in a tap. */
   const join = (id: string, claim: Seat) => {
     leave();
     const n = live.current;
+    voice.start((message) => n.room?.send(message));
     rememberSeat(id, claim);
     setRoomId(id);
     setStatus('connecting');
@@ -54,11 +58,15 @@ export function useRoom<M extends { t: string }>(handlers: Handlers<M>) {
         n.peers = count;
         setPeers(count);
         handlersRef.current.onPeers(n.seat, count);
+        voice.peers(n.seat, count);
       },
       onMessage: (message) => handlersRef.current.onMessage(message),
+      onSignal: voice.hear,
       onDrop: (why) => {
         n.peers = 0;
         setPeers(0);
+        if (why === 'lost') voice.lost();
+        else voice.stop();
         setStatus(why);
         handlersRef.current.onDrop?.();
       },
@@ -69,5 +77,5 @@ export function useRoom<M extends { t: string }>(handlers: Handlers<M>) {
   /** For the game loop: the newest values, without waiting for a render. */
   const now = () => ({ seat: live.current.seat, peers: live.current.peers });
 
-  return { status, seat, peers, roomId, join, leave, send, now };
+  return { status, seat, peers, roomId, voice, join, leave, send, now };
 }

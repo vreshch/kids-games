@@ -2,6 +2,7 @@
 
 import { LEVEL_COUNT } from '@/lib/tanky-town-level';
 
+import { VoiceControls } from '../duo/voice-controls';
 import { DrivePad, FireButton, Lives } from './hud';
 import { EndPanel, MenuPanel, NoticePanel, SharePanel } from './overlays';
 import { useTankGame, type TankGame } from './use-tank-game';
@@ -20,7 +21,12 @@ function Panel({ game }: { game: Lobby }) {
     return <NoticePanel icon="⏰" title="This link is too old" action={alone} />;
   if (mode === 'idle' && duo.status === 'off')
     return (
-      <MenuPanel invited={!!game.invited} onSolo={game.playSolo} onTogether={game.playTogether} />
+      <MenuPanel
+        invited={!!game.invited}
+        voice={duo.voice}
+        onSolo={game.playSolo}
+        onTogether={game.playTogether}
+      />
     );
   if (mode === 'idle' && game.invited)
     return <NoticePanel icon="🚀" title="Joining your friend..." action={alone} />;
@@ -80,7 +86,12 @@ export function TankyTownGame() {
         <div className="short:col-start-1 short:row-start-2">
           <DrivePad onDir={(dir) => (inputRef.current.dir = dir)} />
         </div>
-        <div className="short:col-start-3 short:row-start-2">
+        <VoiceControls
+          voice={game.duo.voice}
+          show={together}
+          className="short:col-start-3 short:row-start-2 short:flex-row short:self-start short:justify-self-center flex-col"
+        />
+        <div className="short:col-start-3 short:row-start-2 short:self-end">
           <FireButton onFire={(down) => (inputRef.current.fire = down)} />
         </div>
       </div>

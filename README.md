@@ -71,6 +71,12 @@ game and sends it to the friend about 30 times a second; the friend sends back o
 sees, so the host sends only that part). To try it locally, run `RELAY_ORIGINS='*' npm run relay`
 beside `npm run dev`.
 
+The two players can also talk: WebRTC audio, peer to peer over UDP, with the call set up
+through the same relay room (`rtc` messages; the games never see them). The relay sends each
+player the ICE servers on join. With `TURN_URLS` (comma list, e.g.
+`turn:turn.vreshch.com:3478?transport=udp`) and `TURN_SECRET` set, it mints coturn
+`use-auth-secret` credentials for one day; without them the list is empty (same network only).
+
 Repo secrets: `SERVER_HOST`, `SSH_PRIVATE_KEY` (environment `production`).
 
 ## License
