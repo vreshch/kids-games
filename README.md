@@ -91,14 +91,18 @@ third service, `turn` ([coturn](https://github.com/coturn/coturn)), at `turn.vre
   `<unix expiry>:<room>` with it (HMAC-SHA1, base64) and sends that to each voice player; coturn
   checks the signature with the same secret. No user list, nothing to rotate but the secret.
   Keep the secret hex or alphanumeric: the coturn image entrypoint shell-expands its arguments.
+- **Peers:** coturn refuses to relay to private, loopback, link-local and CGNAT addresses and to
+  the server's own IP, so nobody can reach the server's own ports through it. Limit: two players
+  who can both only use relay candidates get no audio (relay to relay on one server is refused).
+  A relay to a friend's direct (srflx or prflx) address works.
 - **Checks:** the deploy fails unless `/relay/health` reports `"turn": true` and
   `turn.vreshch.com:3478` answers a STUN request over UDP.
 - **Remove:** delete the service from `docker-compose.yml`; the deploy runs with `--prune`, so the
   next deploy stops it. Voice then works on the same network only.
-- **Local test:** run coturn in Docker with the flags from `docker-compose.yml` (drop the
-  `denied-peer-ip` range of your LAN IP), then
-  `E2E_TURN_URLS='turn:<LAN IP>:3478?transport=udp' E2E_TURN_SECRET=<secret> npm run test:e2e`
-  adds `e2e/turn.spec.ts`: a call with both players forced through TURN.
+- **Local test:** run coturn in Docker with the flags from `docker-compose.yml` on an IP that is
+  not the browser's (drop the `denied-peer-ip` range of your LAN IP), then
+  `E2E_TURN_URLS='turn:<coturn IP>:3478?transport=udp' E2E_TURN_SECRET=<secret> npm run test:e2e`
+  adds `e2e/turn.spec.ts`: a call where one player is forced through TURN.
 
 Repo secrets: `SERVER_HOST`, `SSH_PRIVATE_KEY` (environment `production`), `TURN_SECRET`.
 

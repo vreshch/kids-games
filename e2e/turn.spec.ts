@@ -13,22 +13,20 @@ test.beforeAll(() =>
 );
 test.afterAll(stopRelay);
 
-test('two friends talk through TURN over UDP when no direct path is allowed', async ({
+test('a friend who can only use TURN still talks over UDP with one who can go direct', async ({
   page,
   browser,
 }) => {
   await spyOnVoice(page, false, true);
   const link = await hostRoom(page, 'wiggle-snakes');
   const friend = await (await browser.newContext()).newPage();
-  await spyOnVoice(friend, false, true);
+  await spyOnVoice(friend);
   await joinRoom(friend, link, () =>
     expect(friend.getByRole('button', { name: 'Super power' })).toBeVisible({ timeout: 3000 })
   );
-  for (const screen of [page, friend]) {
-    await expectTalking(screen);
-    const call = await callOf(screen);
-    console.log(`turn getStats: ${JSON.stringify(call)}`);
-    expect(call).toMatchObject({ localType: 'relay', remoteType: 'relay', relayProtocol: 'udp' });
-  }
+  for (const screen of [page, friend]) await expectTalking(screen);
+  const forced = await callOf(page);
+  console.log(`turn getStats: ${JSON.stringify({ forced, direct: await callOf(friend) })}`);
+  expect(forced).toMatchObject({ localType: 'relay', relayProtocol: 'udp', remote: 'udp' });
   await friend.context().close();
 });
