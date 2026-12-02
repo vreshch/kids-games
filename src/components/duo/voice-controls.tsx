@@ -93,11 +93,11 @@ function MicButton({ voice }: { voice: Voice }) {
   return (
     <div className="relative">
       <RoundButton
-        label={blocked ? 'Microphone blocked' : 'Mute my microphone'}
-        pressed={micMuted}
+        label={blocked ? 'Turn on my microphone' : 'Mute my microphone'}
+        pressed={blocked || micMuted}
         off={blocked || micMuted}
-        disabled={mic !== 'live'}
-        onPress={() => voice.muteMic(!micMuted)}
+        disabled={mic === 'asking'}
+        onPress={() => (blocked ? void voice.retryMic() : voice.muteMic(!micMuted))}
       >
         <Icon className={`h-7 w-7 ${mic === 'asking' ? 'opacity-50' : ''}`} aria-hidden />
       </RoundButton>

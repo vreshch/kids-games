@@ -78,16 +78,16 @@ test('voice off on the play-together screen: no microphone and no call', async (
   await friend.context().close();
 });
 
-test('a blocked microphone: the game goes on and the friend is still heard', async ({
+test('a blocked microphone: the game goes on, the friend is heard, the mic button stays on', async ({
   page,
   browser,
 }) => {
   await spyOnVoice(page);
   const link = await hostRoom(page, 'wiggle-snakes');
   const friend = await friendOf(browser, link, 'Super power', true);
-  const blocked = friend.getByRole('button', { name: 'Microphone blocked' });
+  const blocked = friend.getByRole('button', { name: 'Turn on my microphone' });
   await expect(blocked).toBeVisible();
-  await expect(blocked).toBeDisabled();
+  await expect(blocked).toBeEnabled();
   await expect(friend.getByRole('button', { name: 'Mute my friend' })).toBeEnabled();
   await expectTalking(friend);
   await friend.context().close();

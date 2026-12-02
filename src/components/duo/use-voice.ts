@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
-import { declareAudioSession } from '@/lib/audio-session';
+import { holdTalkSession } from '@/lib/audio-session';
 import type { Peer } from '@/lib/duo-call';
 
 import { createVoice, type VoiceDeps } from './voice';
@@ -23,7 +23,7 @@ const browser: VoiceDeps = {
     return audio;
   },
   streamOf: (track) => new MediaStream([track]),
-  audioSession: declareAudioSession,
+  holdTalk: holdTalkSession,
 };
 
 /** The voice chat of one game screen; it stops when the screen goes away. */

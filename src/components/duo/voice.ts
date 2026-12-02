@@ -39,7 +39,8 @@ export type VoiceDeps = {
   createPeer: (servers: IceServer[]) => Peer;
   createSpeaker: () => Speaker;
   streamOf: (track: MediaStreamTrack) => MediaStream;
-  audioSession: (type: 'playback' | 'play-and-record') => void;
+  /** iOS: keeps the audio session able to record while the call is on. */
+  holdTalk: (on: boolean) => void;
 };
 
 const IDLE: Omit<VoiceState, 'wanted'> = {
@@ -90,21 +91,41 @@ export function createVoice(deps: VoiceDeps) {
   }
 
   function opened(track: MediaStreamTrack | null) {
-    deps.audioSession(track ? 'play-and-record' : 'playback');
+    const mine = round;
+    deps.holdTalk(Boolean(track));
+    if (track) track.onended = () => mine === round && set({ mic: 'blocked' });
     set({ mic: track ? 'live' : 'blocked', input: track?.getSettings().deviceId ?? '' });
     void refresh();
+  }
+
+  /** Asks again inside a tap; iOS needs the talk session before the prompt. */
+  function openMic() {
+    const mine = round;
+    deps.holdTalk(true);
+    set({ mic: 'asking' });
+    return mic.open().then((track) => {
+      if (mine === round) opened(track);
+      return mine === round ? track : null;
+    });
+  }
+
+  /** The tap on a blocked microphone: ask once more and put it into the running call. */
+  async function retryMic() {
+    if (!state.active || state.mic !== 'blocked') return;
+    speaker?.play().catch(quiet);
+    const track = await openMic();
+    if (track) await call.swap(track);
   }
 
   /** From the tap on Play together, so the mic prompt and the playback count as the player's. */
   function start(sender: (message: RtcMessage) => void) {
     stop();
     if (!state.wanted) return;
-    const mine = round;
     send = sender;
     speaker = deps.createSpeaker();
     speaker.play().catch(quiet);
     set({ active: true });
-    void mic.open().then((track) => mine === round && opened(track));
+    void openMic();
     unwatch = deps.watchDevices(() => void refresh());
   }
 
@@ -117,6 +138,7 @@ export function createVoice(deps: VoiceDeps) {
     if (speaker) speaker.srcObject = null;
     speaker = null;
     send = quiet;
+    if (state.active) deps.holdTalk(false);
     if (state.active) set(IDLE);
   }
 
@@ -166,6 +188,7 @@ export function createVoice(deps: VoiceDeps) {
     hear,
     lost: () => call.close(),
     muteMic,
+    retryMic,
     muteSpeaker,
     pickInput,
     pickOutput,
