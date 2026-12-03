@@ -61,7 +61,7 @@ behind Traefik, then fails the run unless `https://games.vreshch.com/health` and
 `/relay/health` report the deployed commit. Never deploy by hand.
 
 The stack has two services from the one image: `web` (the site) and `relay` (`relay/relay.ts`,
-`npm run relay` locally). The relay passes messages between the two players of a room at
+`npm run relay` locally), and `turn` (coturn, see [TURN](#turn)). The relay passes messages between the two players of a room at
 `wss://games.vreshch.com/relay/<room>`. Rooms live in memory only and end after one day, so a
 deploy ends the games in progress.
 
@@ -77,7 +77,34 @@ player the ICE servers on join. With `TURN_URLS` (comma list, e.g.
 `turn:turn.vreshch.com:3478?transport=udp`) and `TURN_SECRET` set, it mints coturn
 `use-auth-secret` credentials for one day; without them the list is empty (same network only).
 
-Repo secrets: `SERVER_HOST`, `SSH_PRIVATE_KEY` (environment `production`).
+### TURN
+
+Two phones on different mobile networks seldom reach each other directly, so the stack runs a
+third service, `turn` ([coturn](https://github.com/coturn/coturn)), at `turn.vreshch.com`:
+
+- **Ports:** UDP 3478 (STUN and TURN) and UDP 49160-49200 (relay, about 10 calls). UDP only: no
+  TCP, no TLS. Not behind Traefik.
+- **Network:** the `host` network, so coturn binds and relays on the public IP itself (no NAT).
+  The deploy workflow reads that IP from the `turn.vreshch.com` A record.
+- **Credentials:** the repo secret `TURN_SECRET` goes, at deploy time, to
+  `/opt/kids-games/turn.env` on the server, which only `relay` and `turn` read. The relay signs
+  `<unix expiry>:<room>` with it (HMAC-SHA1, base64) and sends that to each voice player; coturn
+  checks the signature with the same secret. No user list, nothing to rotate but the secret.
+  Keep the secret hex or alphanumeric: the coturn image entrypoint shell-expands its arguments.
+- **Peers:** coturn refuses to relay to private, loopback, link-local and CGNAT addresses and to
+  the server's own IP, so nobody can reach the server's own ports through it. Limit: two players
+  who can both only use relay candidates get no audio (relay to relay on one server is refused).
+  A relay to a friend's direct (srflx or prflx) address works.
+- **Checks:** the deploy fails unless `/relay/health` reports `"turn": true` and
+  `turn.vreshch.com:3478` answers a STUN request over UDP.
+- **Remove:** delete the service from `docker-compose.yml`; the deploy runs with `--prune`, so the
+  next deploy stops it. Voice then works on the same network only.
+- **Local test:** run coturn in Docker with the flags from `docker-compose.yml` on an IP that is
+  not the browser's (drop the `denied-peer-ip` range of your LAN IP), then
+  `E2E_TURN_URLS='turn:<coturn IP>:3478?transport=udp' E2E_TURN_SECRET=<secret> npm run test:e2e`
+  adds `e2e/turn.spec.ts`: a call where one player is forced through TURN.
+
+Repo secrets: `SERVER_HOST`, `SSH_PRIVATE_KEY` (environment `production`), `TURN_SECRET`.
 
 ## License
 

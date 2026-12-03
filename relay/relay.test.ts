@@ -146,7 +146,13 @@ describe('relay', () => {
     const res = await fetch(`http://127.0.0.1:${kit.port}/relay/health`);
     const body = (await res.json()) as { data: Record<string, unknown> };
     expect(res.headers.get('cache-control')).toBe('no-store');
-    expect(body.data).toMatchObject({ status: 'ok', version: 'abcdef1234', rooms: 1, sockets: 1 });
+    expect(body.data).toMatchObject({
+      status: 'ok',
+      version: 'abcdef1234',
+      rooms: 1,
+      sockets: 1,
+      turn: false,
+    });
     expect((await fetch(`http://127.0.0.1:${kit.port}/nope`)).status).toBe(404);
   });
 });

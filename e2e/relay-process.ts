@@ -6,9 +6,12 @@ const RELAY_HEALTH = 'http://127.0.0.1:3001/relay/health';
 
 let relay: ChildProcess | null = null;
 
-export async function startRelay() {
+export const startRelay = () => startRelayWith({});
+
+/** `env` adds to the relay's environment, e.g. `TURN_URLS` and `TURN_SECRET`. */
+export async function startRelayWith(env: Record<string, string>) {
   relay = spawn('node', ['--experimental-strip-types', 'relay/relay.ts'], {
-    env: { ...process.env, RELAY_ORIGINS: 'http://127.0.0.1:3100' },
+    env: { ...process.env, RELAY_ORIGINS: 'http://127.0.0.1:3100', ...env },
     stdio: 'inherit',
   });
   await expect(async () => expect((await fetch(RELAY_HEALTH)).ok).toBe(true)).toPass({

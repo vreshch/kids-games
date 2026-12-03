@@ -17,6 +17,7 @@ env:
   REGISTRY: ghcr.io
   IMAGE_NAME: vreshch/kids-games
   SITE_URL: https://games.vreshch.com
+  TURN_HOST: turn.vreshch.com
 
 jobs:
   build-and-push:
@@ -62,6 +63,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: 🔑 Check TURN inputs
+        env:
+          TURN_SECRET: ${{ secrets.TURN_SECRET }}
+        run: |
+          [ -n "$TURN_SECRET" ] || { echo "::error::secret TURN_SECRET is empty"; exit 1; }
+          TURN_IP=$(getent ahostsv4 "$TURN_HOST" | awk 'NR==1 {print $1}')
+          [ -n "$TURN_IP" ] || { echo "::error::no A record for $TURN_HOST"; exit 1; }
+          echo "TURN_IP=$TURN_IP" >> "$GITHUB_ENV"
+          echo "coturn listens on $TURN_IP"
+
       - name: 🔧 Setup SSH
         run: |
           mkdir -p ~/.ssh
@@ -88,34 +99,60 @@ jobs:
           OTEL_LOGS_EXPORTER=none
           ENV_EOF
 
+      - name: Write TURN env on server
+        env:
+          TURN_SECRET: ${{ secrets.TURN_SECRET }}
+        run: |
+          printf 'TURN_SECRET=%s\nTURN_IP=%s\n' "$TURN_SECRET" "$TURN_IP" |
+            ssh -i ~/.ssh/deploy_key root@${{ secrets.SERVER_HOST }} "install -m 600 /dev/stdin /opt/kids-games/turn.env"
+
       - name: 🚀 Deploy stack
         run: |
           ssh -i ~/.ssh/deploy_key root@${{ secrets.SERVER_HOST }} << EOF
             set -e
             cd /opt/kids-games
             echo ${{ secrets.GITHUB_TOKEN }} | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-            sed -i "s|image:.*|image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}|g" docker-compose.yml
+            sed -i "s|image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:.*|image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}|g" docker-compose.yml
             docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
-            docker stack deploy -c docker-compose.yml kids-games --with-registry-auth
+            docker stack deploy -c docker-compose.yml kids-games --with-registry-auth --prune
             docker service update --force kids-games_web
             docker service update --force kids-games_relay
             docker service ps kids-games_web --no-trunc --format "table {{.Name}}\t{{.CurrentState}}\t{{.Error}}"
+            docker service ps kids-games_turn --no-trunc --format "table {{.Name}}\t{{.CurrentState}}\t{{.Error}}"
           EOF
 
       - name: ✅ Verify deployment
         run: |
           for i in $(seq 1 30); do
             LIVE=$(curl -sf "${{ env.SITE_URL }}/health" 2>/dev/null | jq -r '.data.version // empty') || true
-            RELAY=$(curl -sf "${{ env.SITE_URL }}/relay/health" 2>/dev/null | jq -r '.data.version // empty') || true
-            if [ "$LIVE" = "${{ github.sha }}" ] && [ "$RELAY" = "${{ github.sha }}" ]; then
+            RELAY_HEALTH=$(curl -sf "${{ env.SITE_URL }}/relay/health" 2>/dev/null) || true
+            RELAY=$(echo "$RELAY_HEALTH" | jq -r '.data.version // empty' 2>/dev/null) || true
+            TURN=$(echo "$RELAY_HEALTH" | jq -r '.data.turn' 2>/dev/null) || true
+            if [ "$LIVE" = "${{ github.sha }}" ] && [ "$RELAY" = "${{ github.sha }}" ] && [ "$TURN" = "true" ]; then
               echo "✅ PASS web commit: $LIVE"
               echo "✅ PASS relay commit: $RELAY"
+              echo "✅ PASS relay mints TURN credentials"
               exit 0
             fi
-            echo "⏳ $i/30 - web: ${LIVE:-no response}, relay: ${RELAY:-no response}"
+            echo "⏳ $i/30 - web: ${LIVE:-no response}, relay: ${RELAY:-no response}, turn: ${TURN:-no response}"
             sleep 10
           done
-          echo "❌ FAIL web: ${LIVE:-no response}, relay: ${RELAY:-no response}, want ${{ github.sha }}"
+          echo "❌ FAIL web: ${LIVE:-no response}, relay: ${RELAY:-no response}, turn: ${TURN:-no response}, want ${{ github.sha }} and turn true"
+          exit 1
+
+      - name: ✅ Verify TURN answers STUN over UDP
+        run: |
+          IMAGE=$(grep -om1 'coturn/coturn:[^ ]*' docker-compose.yml)
+          docker pull -q "$IMAGE"
+          for i in $(seq 1 12); do
+            if docker run --rm --entrypoint turnutils_stunclient "$IMAGE" -p 3478 "$TURN_HOST"; then
+              echo "✅ PASS STUN binding response from $TURN_HOST:3478/udp"
+              exit 0
+            fi
+            echo "⏳ $i/12 - no STUN response from $TURN_HOST:3478/udp"
+            sleep 10
+          done
+          echo "❌ FAIL no STUN response from $TURN_HOST:3478/udp"
           exit 1
 
       - name: 🧹 Cleanup

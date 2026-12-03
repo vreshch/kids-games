@@ -3,7 +3,7 @@ import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { iceServers, turnFromEnv } from './relay';
-import { connect, start, stop } from './relay-harness';
+import { connect, kit, start, stop } from './relay-harness';
 
 afterEach(stop);
 
@@ -55,6 +55,14 @@ describe('relay voice signaling', () => {
     expect(await host.next()).toEqual({ t: 'seat', seat: 0 });
     expect(await host.next()).toEqual({ t: 'ice', servers: iceServers(TURN, 'room1', NOW) });
     expect(await host.next()).toEqual({ t: 'peers', count: 1 });
+  });
+
+  it('says in health whether TURN is set, never the secret', async () => {
+    await start({ turn: TURN });
+    const res = await fetch(`http://127.0.0.1:${kit.port}/relay/health`);
+    const text = await res.text();
+    expect((JSON.parse(text) as { data: { turn: boolean } }).data.turn).toBe(true);
+    expect(text).not.toContain(TURN.secret);
   });
 
   it('sends an empty list without TURN', async () => {

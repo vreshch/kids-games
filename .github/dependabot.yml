@@ -26,6 +26,18 @@ updates:
       all-docker:
         patterns: ['*']
 
+  # coturn in docker-compose.yml; the `docker` ecosystem reads only the Dockerfile
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: daily
+      time: '01:07'
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    groups:
+      all-compose:
+        patterns: ['*']
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
