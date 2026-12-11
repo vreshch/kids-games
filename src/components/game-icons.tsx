@@ -207,3 +207,20 @@ export function DollhouseIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+export function PaletteIcon({ className }: IconProps) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+      <path
+        d="M24 4C12 4 4 13 4 23c0 11 9 21 19 21 4 0 5-3 3-6-2-3 0-6 4-6h5c7 0 9-5 9-10C44 12 35 4 24 4Z"
+        fill="#fde68a"
+        stroke="#92400e"
+        strokeWidth={2}
+      />
+      <circle cx={14} cy={20} r={4} fill="#ef4444" />
+      <circle cx={22} cy={12} r={4} fill="#60a5fa" />
+      <circle cx={33} cy={14} r={4} fill="#22c55e" />
+      <circle cx={13} cy={31} r={4} fill="#f472b6" />
+    </svg>
+  );
+}

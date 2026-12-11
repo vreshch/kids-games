@@ -7,6 +7,7 @@ import {
   DollhouseIcon,
   FrankieIcon,
   MunchIcon,
+  PaletteIcon,
   ParrotIcon,
   PetLandIcon,
   SmileIcon,
@@ -102,6 +103,13 @@ export const GAMES: Game[] = [
       'Send daddy, the girl, the baby and the cat around the house, ride the elevator, find 3 secrets.',
     accent: '#fbbf24',
     Icon: DollhouseIcon,
+  },
+  {
+    slug: 'color-by-numbers',
+    title: 'Color by Numbers',
+    tagline: 'Paint pictures by numbers, drop a paint bomb, or draw your own and paint it!',
+    accent: '#60a5fa',
+    Icon: PaletteIcon,
   },
 ];
 
